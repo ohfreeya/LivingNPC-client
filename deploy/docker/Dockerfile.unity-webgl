@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1.7
+# Optional CI Dockerfile for Unity 6 WebGL Release Build -> Non-Root Nginx
+# Requires UNITY_LICENSE / UNITY_EMAIL / UNITY_PASSWORD build secrets in CI.
+
+FROM unityci/editor:ubuntu-6000.0.32f1-webgl-3 AS unity-builder
+WORKDIR /project
+COPY unity/ ./
+RUN unity-editor \
+      -quit -batchmode -nographics \
+      -projectPath /project \
+      -buildTarget WebGL \
+      -executeMethod BuildScript.BuildWebGL \
+      -logFile /dev/stdout
+
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+ENV API_UPSTREAM=http://host.docker.internal:8080
+COPY deploy/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=unity-builder /project/Build/WebGL /usr/share/nginx/html
+EXPOSE 8080
+USER 101

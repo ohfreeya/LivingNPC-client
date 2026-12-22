@@ -1,0 +1,25 @@
+# LivingNPC-client Docker Compose (3D Low-Poly Playable Web Client)
+# Connects automatically to LivingNPC-server running on localhost:8080.
+# Usage: docker compose up --build
+
+services:
+  client-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: "${API_UPSTREAM:-http://host.docker.internal:8080}"
+    ports:
+      - "${CLIENT_PORT:-3000}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /etc/nginx/conf.d
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

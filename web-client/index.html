@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project LivingNPC — 3D Low-Poly 雙面邊境小鎮（Docker Client）</title>
+  <style>
+    :root { --bg:#11131a; --panel:rgba(18,21,30,0.88); --border:rgba(255,255,255,0.12); --gold:#f59e0b; --good:#38bdf8; --evil:#f43f5e; --text:#f1f5f9; --muted:#94a3b8; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+    #canvas-wrap { position:fixed; inset:0; }
+    .hud-top { position:fixed; top:12px; left:12px; right:12px; display:flex; justify-content:space-between; gap:12px; pointer-events:none; z-index:10; }
+    .card { pointer-events:auto; background:var(--panel); border:1px solid var(--border); backdrop-filter:blur(8px); border-radius:12px; padding:12px 14px; }
+    .hud-right { position:fixed; top:100px; right:12px; width:300px; max-height:calc(100vh - 120px); overflow:auto; display:flex; flex-direction:column; gap:10px; z-index:10; }
+    .hud-bottom { position:fixed; bottom:12px; left:12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; z-index:10; }
+    .prompt { position:fixed; bottom:74px; left:50%; transform:translateX(-50%); background:rgba(245,158,11,0.95); color:#111; font-weight:800; padding:8px 16px; border-radius:999px; display:none; z-index:12; }
+    h3 { margin:0 0 8px; font-size:14px; color:var(--gold); }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:rgba(255,255,255,0.1); margin-right:4px; }
+    button { background:var(--gold); color:#111; border:none; border-radius:8px; padding:7px 11px; font-weight:700; font-size:12px; cursor:pointer; }
+    button.sec { background:#2a3142; color:var(--text); }
+    button.evil { background:var(--evil); color:#fff; }
+    button.good { background:var(--good); color:#0b1220; }
+    select, input { background:#0d1017; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:12px; }
+    .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
+    .small { font-size:12px; color:var(--muted); line-height:1.45; }
+    #onboard { position:fixed; inset:0; background:rgba(10,12,18,0.86); display:flex; align-items:center; justify-content:center; z-index:30; }
+    .modal { width:min(560px, 92vw); background:#181c27; border:1px solid var(--border); border-radius:16px; padding:22px; }
+    .race-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:10px 0 14px; }
+    .race-btn { background:#10131c; color:var(--text); border:1px solid var(--border); padding:8px 6px; border-radius:10px; text-align:center; cursor:pointer; font-size:12px; }
+    .race-btn.active { border-color:var(--gold); background:rgba(245,158,11,0.18); }
+    .news-item { border-left:3px solid var(--gold); padding-left:8px; margin:6px 0; font-size:12px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="prompt" class="prompt">按 [E] 互動</div>
+
+  <div id="onboard">
+    <div class="modal">
+      <h2 style="margin:0 0 6px;color:#f59e0b;">🎭 Project LivingNPC — 異世界勞工仲介報到</h2>
+      <div class="small">種族適用於各陣營：先自由選種族，再決定初始陣營（出生後自由摸索轉職，善惡隨行為動態轉變）！</div>
+      <div class="row" style="margin-top:12px;">
+        <input id="playerName" placeholder="輸入你的 NPC 名字" value="阿明老闆" style="flex:1;" />
+      </div>
+      <div style="margin-top:12px;font-size:13px;font-weight:700;">1. 選擇種族（8 種全陣營通用）</div>
+      <div id="raceGrid" class="race-grid"></div>
+      <div style="font-size:13px;font-weight:700;">2. 選擇初始陣營（決定出生地與初始善惡值）</div>
+      <div class="row" style="margin-top:8px;">
+        <button id="btnOrder" class="good" style="flex:1;padding:12px;">☀️ 秩序派（+30 善｜光明邊境鎮）</button>
+        <button id="btnChaos" class="evil" style="flex:1;padding:12px;">🌙 混沌派（-30 惡｜暗影黑市峽谷）</button>
+      </div>
+      <div id="connNote" class="small" style="margin-top:10px;">正在偵測後端 API 連線狀態...</div>
+    </div>
+  </div>
+
+  <div class="hud-top">
+    <div class="card" id="actorHud">
+      <div style="font-weight:800;font-size:15px;" id="hudName">尚未報到</div>
+      <div style="margin-top:4px;">
+        <span class="pill" id="hudRole">白板居民</span>
+        <span class="pill" id="hudAlign">善惡: 0</span>
+        <span class="pill" id="hudCopper">💰 50 銅幣</span>
+        <span class="pill" id="hudMode">微觀上身</span>
+      </div>
+      <div class="small" id="hudProf" style="margin-top:4px;">操作：WASD 移動 · E 接觸轉職 · Tab 切換宏觀上帝視角</div>
+    </div>
+    <div class="card" style="max-width:340px;">
+      <div style="font-weight:700;color:#c084fc;" id="dungeonTitle">🔥 AI 活體地城（載入中）</div>
+      <div class="small" id="dungeonDesc">地城由 AI 全面控制，每日輪換詞綴與賠率</div>
+    </div>
+  </div>
+
+  <div class="hud-right">
+    <div class="card">
+      <h3>🛒 現場交易 / 假貨整活（微觀上身）</h3>
+      <div class="small">向路過殘血 AI 勇者喊價或塞過期番茄汁，即時撥動善惡與熟練度！</div>
+      <div class="row">
+        <button class="good" id="btnSellReal">賣真紅水 (+10銅 / +善)</button>
+        <button class="evil" id="btnSellFake">塞過期番茄汁 (+18銅 / -惡)</button>
+      </div>
+      <div class="row">
+        <button class="sec" id="btnWash">⛪ 教堂功德洗白 (+5善)</button>
+        <button class="sec" id="btnSwitchCam">📷 Tab 切換視角</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🎲 AI 地城生還賭盤</h3>
+      <div class="small" id="betInfo">載入賠率中...</div>
+      <div class="row">
+        <button class="good" id="btnBetSurv">押生還 (20銅)</button>
+        <button class="evil" id="btnBetWipe">押團滅 (20銅)</button>
+        <button class="sec" id="btnTick">⏩ 結算本日</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🧠 離線 SOP 積木（宏觀託管）</h3>
+      <div class="small">規則 #1：<code>[殘血勇者] + [買紅水] ➔</code></div>
+      <div class="row">
+        <select id="sopAction">
+          <option value="adjust_price_pct:40">漲價 +40%</option>
+          <option value="swap_disguised_item:expired_tomato_juice">偷換過期番茄汁</option>
+          <option value="adjust_price_pct:0">良心原價販售</option>
+        </select>
+        <button id="btnSaveSOP">套用並交班 AI</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📰 《小鎮晨報》即時快訊</h3>
+      <div id="newsList" class="small">尚無新聞</div>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="card small">
+      地標導覽：☀️北-光明鎮(雜貨圍裙/衛兵帽) · 🍺中-十字酒館(吟遊魯特琴) · 🔥東-AI地城(放風哨) · 🌙南-暗影黑市(乞丐破碗/下水道)
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+.git
+.DS_Store
+web-client/node_modules
+web-client/dist
+unity/Library
+unity/Temp
+unity/Obj
+unity/Build
+unity/Logs
